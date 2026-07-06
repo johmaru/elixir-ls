@@ -1,5 +1,9 @@
 ### Unreleased
 
+#### Fixes
+
+- Suppress `Kernel.</2` / `Kernel.>/2` hover popups at HTML tag boundaries (`<`, `>`) in HEEx templates
+
 ### v0.31.1: 11 June 2026
 
 #### Fixes

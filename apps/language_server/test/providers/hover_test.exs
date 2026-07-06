@@ -261,4 +261,169 @@ defmodule ElixirLS.LanguageServer.Providers.HoverTest do
              "```elixir\n@behaviour\n```\n\n*module attribute*"
            )
   end
+  # HEEx HTML tag boundaries: `<` and `>` are tokenized by the Elixir lexer
+  # as comparison operators, which previously surfaced `Kernel.</2` and
+  # `Kernel.>/2` on hover. These are never useful at an HTML tag boundary,
+  # so hover should return nil there.
+  test "heex html tag opening < returns nil (not Kernel.</2)" do
+    text = """
+    <Layouts.app>
+      <details>
+      </details>
+    </Layouts.app>
+    """
+
+    {line, char} = {2, 3}
+    parser_context = ParserContextBuilder.from_string(text)
+
+    {line, char} =
+      SourceFile.lsp_position_to_elixir(parser_context.source_file.text, {line, char})
+
+    assert {:ok, resp} = Hover.hover(parser_context, line, char)
+    assert nil == resp
+  end
+
+  test "heex html tag closing > returns nil (not Kernel.>/2)" do
+    text = """
+    <Layouts.app>
+      <header class="x">
+        hi
+      </header>
+    </Layouts.app>
+    """
+
+    {line, char} = {2, 20}
+    parser_context = ParserContextBuilder.from_string(text)
+
+    {line, char} =
+      SourceFile.lsp_position_to_elixir(parser_context.source_file.text, {line, char})
+
+    assert {:ok, resp} = Hover.hover(parser_context, line, char)
+    assert nil == resp
+  end
+
+  test "heex closing tag </header> < returns nil" do
+    text = """
+    <Layouts.app>
+      <header class="x">
+        hi
+      </header>
+    </Layouts.app>
+    """
+
+    {line, char} = {4, 3}
+    parser_context = ParserContextBuilder.from_string(text)
+
+    {line, char} =
+      SourceFile.lsp_position_to_elixir(parser_context.source_file.text, {line, char})
+
+    assert {:ok, resp} = Hover.hover(parser_context, line, char)
+    assert nil == resp
+  end
+
+  test "heex closing tag </header> > returns nil" do
+    text = """
+    <Layouts.app>
+      <header class="x">
+        hi
+      </header>
+    </Layouts.app>
+    """
+
+    {line, char} = {4, 11}
+    parser_context = ParserContextBuilder.from_string(text)
+
+    {line, char} =
+      SourceFile.lsp_position_to_elixir(parser_context.source_file.text, {line, char})
+
+    assert {:ok, resp} = Hover.hover(parser_context, line, char)
+    assert nil == resp
+  end
+
+  test "heex function component <.link> opening < returns nil" do
+    text = """
+    <Layouts.app>
+      <.link navigate={@href}>
+        link
+      </.link>
+    </Layouts.app>
+    """
+
+    {line, char} = {2, 3}
+    parser_context = ParserContextBuilder.from_string(text)
+
+    {line, char} =
+      SourceFile.lsp_position_to_elixir(parser_context.source_file.text, {line, char})
+
+    assert {:ok, resp} = Hover.hover(parser_context, line, char)
+    assert nil == resp
+  end
+
+  test "heex slot <:slot> opening < returns nil" do
+    text = """
+    <Layouts.app>
+      <:slot name="a">
+        slot
+      </:slot>
+    </Layouts.app>
+    """
+
+    {line, char} = {2, 3}
+    parser_context = ParserContextBuilder.from_string(text)
+
+    {line, char} =
+      SourceFile.lsp_position_to_elixir(parser_context.source_file.text, {line, char})
+
+    assert {:ok, resp} = Hover.hover(parser_context, line, char)
+    assert nil == resp
+  end
+
+  # Regression: comparison operators in .ex files must still show docs.
+  test "ex comparison operator > still shows Kernel.>/2" do
+    text = """
+    defmodule MyModule do
+      def foo(x) when x > 0 do
+        x
+      end
+    end
+    """
+
+    {line, char} = {2, 19}
+    parser_context = ParserContextBuilder.from_string(text)
+
+    {line, char} =
+      SourceFile.lsp_position_to_elixir(parser_context.source_file.text, {line, char})
+
+    assert {:ok,
+            %GenLSP.Structures.Hover{
+              contents: %GenLSP.Structures.MarkupContent{kind: "markdown", value: v}
+            }} =
+             Hover.hover(parser_context, line, char)
+
+    assert String.starts_with?(v, "```elixir\nKernel.>(left, right)\n```")
+  end
+
+  test "ex comparison operator < still shows Kernel.</2" do
+    text = """
+    defmodule MyModule do
+      def foo(x) when x < 0 do
+        x
+      end
+    end
+    """
+
+    {line, char} = {2, 19}
+    parser_context = ParserContextBuilder.from_string(text)
+
+    {line, char} =
+      SourceFile.lsp_position_to_elixir(parser_context.source_file.text, {line, char})
+
+    assert {:ok,
+            %GenLSP.Structures.Hover{
+              contents: %GenLSP.Structures.MarkupContent{kind: "markdown", value: v}
+            }} =
+             Hover.hover(parser_context, line, char)
+
+    assert String.starts_with?(v, "```elixir\nKernel.<(left, right)\n```")
+  end
 end
